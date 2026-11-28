@@ -561,3 +561,22 @@ miniskin blob-header blob/prod-img.blob            # inspect a .blob header (mag
 - **External copy** is mtime-aware: dst is rewritten only when it differs from src in size or mtime; on copy, the source mtime is propagated to dst (so a second run is a no-op).
 - **External errors are hard**: missing origin, origin without `<local>`, or missing source file all abort the pipeline with absolute paths and the declaring XML.
 - **`doc-block` buffers**: `doc-block-begin:NAME` redirects the output buffer to a new in-memory builder, `doc-block-end:NAME` pops the frame and stores the captured content in `ms.docBuffer[NAME]`. The captured region produces no output where the markers stand. `doc-block-toc:NAME` and `doc-block-content:NAME` later read from `ms.docBuffer`. Scope is **bucket-global**: any item in the bucket can read or write any name. A pre-pass over each bucket's items (with `dryRun` and `collectingDocBlocks` set) populates `ms.docBuffer` before the regular pass runs, so capture/emit order across items doesn't matter. `ms.docBuffer` is reset at the start of each bucket. `doc-block-toc/content` referencing an unknown buffer is an error during the regular pass.
+
+## Related projects
+
+Two companion projects live in their own repositories:
+
+- **[mskblob](https://github.com/pablo-botella/mskblob)** — the `.blob` asset container. miniskin packs items into external `.blob` sidecar files at build time (`blob-name` on a `<resource-list>`), and the application loads and serves them at runtime with this package, keeping heavy asset sets out of the Go binary. It is a standalone module, with its own CLI to inspect, list and dump a blob.
+- **[mskmockws](https://github.com/pablo-botella/mskmockws)** — a small local web server for working on mockups. Before a build, the CSS, scripts and images a mockup needs are usually scattered around the project. mskmockws serves a root folder plus any number of virtual folders — directories on disk or `.blob` files — on localhost and with caching disabled, so a mockup can use the same root-relative URLs it will have once deployed.
+
+### The `miniskin-web-server` block
+
+A mockup may carry per-file settings for mskmockws inside a conditional on the variable `miniskin-web-server`:
+
+```html
+<!--%% if:miniskin-web-server %%>
+{ "replace-text": [ ["{{.Title}}", "Sign In"] ] }
+<%% end %%-->
+```
+
+miniskin gives the block no special treatment: it is an ordinary conditional on a variable that is never defined, so its content is dropped at build time, and the mixed tag forms keep the whole block inside one HTML comment when the file is opened raw. **Never define a variable named `miniskin-web-server`** — doing so would emit the block into the output. What goes inside the block is documented in mskmockws.

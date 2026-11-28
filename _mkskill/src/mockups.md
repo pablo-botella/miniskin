@@ -29,6 +29,8 @@ In mockup mode:
 
 Variable merge order: globals → mockup-list vars → item vars → front-matter vars. Skins are applied if declared in front-matter.
 
+To open mockups over HTTP while you work on them — root-relative URLs, virtual folders, no caching — see mskmockws under [Related projects](#related-projects).
+
 ### mockup-export / mockup-import
 
 The `mockup-export` directive extracts content from a mockup into a separate file:
