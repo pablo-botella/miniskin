@@ -7,7 +7,7 @@ retract [v0.1.0, v0.5.1] // published prematurely; superseded by the rebuilt mod
 require (
 	github.com/pablo-botella/cargoxml v0.5.2
 	github.com/pablo-botella/mkskill v0.5.5
-	github.com/pablo-botella/mskblob v0.5.4
+	github.com/pablo-botella/mskblob v0.5.7
 	github.com/tdewolff/minify/v2 v2.25.0
 )
 
