@@ -120,6 +120,7 @@ func TestCargoParseRawFidelity(t *testing.T) {
 	</bucket-list>
 	<resource-list urlbase="/assets">
 		<item type="static" file="app.css"></item>
+		<item type="static" file="site" key="/assets/site" mime="application/manifest+json"></item>
 		<resource-list src="login" urlbase="/login">
 			<item file="signin.html" src="signin_src.html"></item>
 		</resource-list>

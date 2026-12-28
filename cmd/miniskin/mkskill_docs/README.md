@@ -673,6 +673,7 @@ Each item in a resource list describes a content file:
 - `url` / `alt-url-abs` — URL routing attributes
 - `escape` — override default escape type for this item (`html`, `js`, `url`, `sql`, etc.)
 - `template-function-map` — Go expression returning `template.FuncMap` for this item (overrides parent)
+- `mime` — the `Content-Type` the item is served with. Optional: without it the type comes from the extension of `file` (`.html` `.htm` `.css` `.js` `.mjs` `.json` `.map` `.webmanifest` `.xml` `.txt` `.md` `.csv`, `.ico` `.png` `.jpg` `.jpeg` `.svg` `.gif` `.webp` `.avif` `.bmp`, `.ttf` `.woff` `.woff2` `.otf` `.eot`, `.mp3` `.wav` `.ogg` `.mp4` `.webm`, `.pdf` `.wasm` `.zip`; anything else is `application/octet-stream`). Declare it where the file has no extension or its extension gives the wrong type. It applies to embedded items and to items packed into a blob alike
 
 If `src` is absent, `file` is embedded as-is (no processing).
 

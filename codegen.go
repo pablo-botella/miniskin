@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"text/template"
 )
@@ -147,7 +148,7 @@ func (cg *Codegen) GenerateBucketFile(result *Result, br BucketResult) error {
 			return embedVarName(item.EmbedPath)
 		},
 		"mimeType": func(item Item) string {
-			return guessMime(item.File)
+			return goStringBody(itemMime(item))
 		},
 		"hasFlag": func(item Item, flag string) bool {
 			return item.HasFlag(flag)
@@ -283,19 +284,48 @@ func sanitizeExt(ext string) string {
 	return ext
 }
 
+// itemMime is the Content-Type an item is served with: the one it declares
+// (mime=), else the one its file's extension gives.
+func itemMime(item Item) string {
+	if item.Mime != "" {
+		return item.Mime
+	}
+	return guessMime(item.File)
+}
+
+// goStringBody escapes s so it can sit between the double quotes of a Go string
+// literal in generated code.
+func goStringBody(s string) string {
+	q := strconv.Quote(s)
+	return q[1 : len(q)-1]
+}
+
+// guessMime maps a file's extension, in any case, to a Content-Type. The table is
+// the one mskblob.MimeByExt has, so an item is served with the same type embedded
+// or from a blob: change both together.
 func guessMime(filename string) string {
 	ext := strings.ToLower(filepath.Ext(filename))
 	switch ext {
-	case ".html":
+	// text and data
+	case ".html", ".htm":
 		return "text/html; charset=utf-8"
 	case ".css":
 		return "text/css; charset=utf-8"
-	case ".js":
+	case ".js", ".mjs":
 		return "application/javascript"
-	case ".json":
+	case ".json", ".map":
 		return "application/json"
-	case ".ttf":
-		return "application/octet-stream"
+	case ".webmanifest":
+		return "application/manifest+json"
+	case ".xml":
+		return "application/xml"
+	case ".txt":
+		return "text/plain; charset=utf-8"
+	case ".md":
+		return "text/markdown; charset=utf-8"
+	case ".csv":
+		return "text/csv; charset=utf-8"
+	// images
 	case ".ico":
 		return "image/x-icon"
 	case ".png":
@@ -304,6 +334,43 @@ func guessMime(filename string) string {
 		return "image/jpeg"
 	case ".svg":
 		return "image/svg+xml"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	case ".avif":
+		return "image/avif"
+	case ".bmp":
+		return "image/bmp"
+	// fonts
+	case ".ttf":
+		return "font/ttf"
+	case ".woff":
+		return "font/woff"
+	case ".woff2":
+		return "font/woff2"
+	case ".otf":
+		return "font/otf"
+	case ".eot":
+		return "application/vnd.ms-fontobject"
+	// audio and video
+	case ".mp3":
+		return "audio/mpeg"
+	case ".wav":
+		return "audio/wav"
+	case ".ogg":
+		return "audio/ogg"
+	case ".mp4":
+		return "video/mp4"
+	case ".webm":
+		return "video/webm"
+	// the rest
+	case ".pdf":
+		return "application/pdf"
+	case ".wasm":
+		return "application/wasm"
+	case ".zip":
+		return "application/zip"
 	default:
 		return "application/octet-stream"
 	}

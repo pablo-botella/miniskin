@@ -97,14 +97,63 @@ func TestGuessMimeICO(t *testing.T) {
 }
 
 func TestGuessMimeTTF(t *testing.T) {
-	if got := guessMime("font.ttf"); got != "application/octet-stream" {
-		t.Errorf("expected application/octet-stream, got %s", got)
+	if got := guessMime("font.ttf"); got != "font/ttf" {
+		t.Errorf("expected font/ttf, got %s", got)
 	}
 }
 
 func TestGuessMimeUnknown(t *testing.T) {
 	if got := guessMime("data.xyz"); got != "application/octet-stream" {
 		t.Errorf("expected application/octet-stream, got %s", got)
+	}
+}
+
+// Every extension the table knows, whatever the case. Same list as mskblob's
+// TestMimeByExt.
+func TestGuessMimeTable(t *testing.T) {
+	for ext, want := range map[string]string{
+		".html":        "text/html; charset=utf-8",
+		".htm":         "text/html; charset=utf-8",
+		".css":         "text/css; charset=utf-8",
+		".js":          "application/javascript",
+		".mjs":         "application/javascript",
+		".json":        "application/json",
+		".map":         "application/json",
+		".webmanifest": "application/manifest+json",
+		".xml":         "application/xml",
+		".txt":         "text/plain; charset=utf-8",
+		".md":          "text/markdown; charset=utf-8",
+		".csv":         "text/csv; charset=utf-8",
+		".ico":         "image/x-icon",
+		".png":         "image/png",
+		".jpg":         "image/jpeg",
+		".jpeg":        "image/jpeg",
+		".svg":         "image/svg+xml",
+		".gif":         "image/gif",
+		".webp":        "image/webp",
+		".avif":        "image/avif",
+		".bmp":         "image/bmp",
+		".ttf":         "font/ttf",
+		".woff":        "font/woff",
+		".woff2":       "font/woff2",
+		".otf":         "font/otf",
+		".eot":         "application/vnd.ms-fontobject",
+		".mp3":         "audio/mpeg",
+		".wav":         "audio/wav",
+		".ogg":         "audio/ogg",
+		".mp4":         "video/mp4",
+		".webm":        "video/webm",
+		".pdf":         "application/pdf",
+		".wasm":        "application/wasm",
+		".zip":         "application/zip",
+		".xyz":         "application/octet-stream",
+		"":             "application/octet-stream",
+	} {
+		for _, name := range []string{"a" + ext, "A" + strings.ToUpper(ext)} {
+			if got := guessMime(name); got != want {
+				t.Errorf("guessMime(%q) = %q, want %q", name, got, want)
+			}
+		}
 	}
 }
 
@@ -587,7 +636,7 @@ func TestGenerateBucketFileMuxBlobMultiAttach(t *testing.T) {
 	// all three attach branches must be present over the same blob
 	for _, want := range []string{
 		`serveStaticBlob(mux, "/all/"+it.URL, b, it)`,         // mux branch
-		`assets[it.Key] = Asset{Data: data, Mime: mskblob.MimeByExt(it.URL)}`, // assets branch
+		`a := Asset{Data: data, Mime: blobMime(&it)}`,          // assets branch
 		`parsedTemplates[it.Key] = t`,                          // templates branch
 	} {
 		if !strings.Contains(content, want) {

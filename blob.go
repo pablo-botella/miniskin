@@ -17,6 +17,18 @@ type BlobIndex struct {
 	Base   string // URL base the blob is served under (from urlbase)
 	ID     string // guid sync token
 	Attach string // blob-attach value (assets/mux/templates/* or "")
+
+	// FuncMaps lists the blob's template entries that carry a
+	// template-function-map: the blob stores bytes, not Go expressions, so the
+	// generated code needs them to parse those entries with their functions.
+	FuncMaps []BlobFuncMap
+}
+
+// BlobFuncMap pairs a blob template entry, by key, with the Go expression that
+// returns its template.FuncMap.
+type BlobFuncMap struct {
+	Key  string
+	Expr string
 }
 
 // splitAttach splits a blob-attach expression into its tokens. The expression is
@@ -82,6 +94,7 @@ func (ms *Miniskin) packBlobs(bl BucketList, items []Item) (embedItems []Item, b
 		pinnedID string
 		attach   string
 		inputs   []mskblob.Item
+		funcMaps []BlobFuncMap
 	}
 	var order []string
 	groups := map[string]*group{}
@@ -109,8 +122,12 @@ func (ms *Miniskin) packBlobs(bl BucketList, items []Item) (embedItems []Item, b
 			URL:      strings.TrimPrefix(route, base),
 			Filename: it.File,
 			RestType: restypeFromType(it.Type),
+			Mime:     it.Mime, // only when declared: an item without mime= stores none
 			Src:      absPath(it.filePath()),
 		})
+		if it.TemplateFunctionMap != "" && it.Key != "" && (it.HasFlag("html-template") || it.HasFlag("parse")) {
+			g.funcMaps = append(g.funcMaps, BlobFuncMap{Key: it.Key, Expr: it.TemplateFunctionMap})
+		}
 	}
 	if len(order) == 0 {
 		return embedItems, nil, nil
@@ -128,6 +145,7 @@ func (ms *Miniskin) packBlobs(bl BucketList, items []Item) (embedItems []Item, b
 		if err != nil {
 			return nil, nil, err
 		}
+		idx.FuncMaps = g.funcMaps
 		blobs = append(blobs, idx)
 	}
 	return embedItems, blobs, nil

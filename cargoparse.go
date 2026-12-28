@@ -1106,6 +1106,7 @@ type cxItem struct {
 	Key                 string // key
 	Escape              string // escape
 	TemplateFunctionMap string // template-function-map
+	Mime                string // mime
 }
 
 var (
@@ -1138,6 +1139,8 @@ func (it *cxItem) OnXmlAttribute(d *cargoxml.DecoderWithCargo, a *xml.Attr) bool
 		it.Escape = a.Value
 	case "template-function-map":
 		it.TemplateFunctionMap = a.Value
+	case "mime":
+		it.Mime = a.Value
 	default:
 		return false
 	}
@@ -1167,6 +1170,7 @@ func (it *cxItem) XmlDescribeAttributes(ctx context.Context) []xml.Attr {
 	add("key", it.Key)
 	add("escape", it.Escape)
 	add("template-function-map", it.TemplateFunctionMap)
+	add("mime", it.Mime)
 	return attrs
 }
 
@@ -1447,6 +1451,7 @@ func (rl *cxResourceList) toXml() xmlResourceList {
 			Key:                 it.Key,
 			Escape:              it.Escape,
 			TemplateFunctionMap: it.TemplateFunctionMap,
+			Mime:                it.Mime,
 		})
 	}
 	for _, nested := range rl.ResourceLists {

@@ -188,11 +188,25 @@ func serveStaticBlob(mux *http.ServeMux, route string, b *mskblob.Blob, it mskbl
 			http.NotFound(w, r)
 			return
 		}
-		if ct := mskblob.MimeByExt(it.URL); ct != "" {
-			w.Header().Set("Content-Type", ct)
-		}
+		w.Header().Set("Content-Type", blobMime(&it))
 		io.Copy(w, b.Reader(&it))
 	})
+}
+{{- end}}
+{{- if or $blobMux $blobAssets}}
+
+// blobMime is the Content-Type of a blob entry: the one it declares (mime= on
+// its item), else the one its file's extension gives — the same answer an
+// embedded item gets, whatever key or url the entry is reached by.
+func blobMime(it *mskblob.Item) string {
+	if it.Mime != "" {
+		return it.Mime
+	}
+	name := it.Filename
+	if name == "" {
+		name = it.URL
+	}
+	return mskblob.MimeByExt(name)
 }
 {{- end}}
 {{- if $hasResponse}}
@@ -286,7 +300,9 @@ func RegisterMskBlob({{if $blobMux}}mux *http.ServeMux, {{end}}b *mskblob.Blob, 
 {{- if attachHas .Attach "assets"}}
 		// blob-attach=assets: expose keyed entries via GetAsset
 		for _, it := range b.Items() {
-			if it.Key == "" {
+			// 0xFF00 is the byte of mskblob's own flags (a nested blob, a blob's
+			// server configuration, a patch): never plain assets.
+			if it.Key == "" || it.RestType&0xFF00 != 0 {
 				continue
 			}
 			data, err := b.Bytes(&it)
@@ -296,7 +312,11 @@ func RegisterMskBlob({{if $blobMux}}mux *http.ServeMux, {{end}}b *mskblob.Blob, 
 				}
 				continue
 			}
-			assets[it.Key] = Asset{Data: data, Mime: mskblob.MimeByExt(it.URL)}
+			a := Asset{Data: data, Mime: blobMime(&it)}
+			if it.RestType&mskblob.HTMLTemplate != 0 {
+				a.Tpl = "html"
+			}
+			assets[it.Key] = a
 		}
 {{- end}}
 {{- if attachHas .Attach "templates"}}
@@ -312,7 +332,16 @@ func RegisterMskBlob({{if $blobMux}}mux *http.ServeMux, {{end}}b *mskblob.Blob, 
 				}
 				continue
 			}
-			t, err := template.New(it.Key).Parse(string(data))
+			t := template.New(it.Key)
+{{- if .FuncMaps}}
+			switch it.Key {
+{{- range .FuncMaps}}
+			case {{printf "%q" .Key}}:
+				t = t.Funcs({{.Expr}})
+{{- end}}
+			}
+{{- end}}
+			t, err = t.Parse(string(data))
 			if err != nil {
 				if onError != nil && !onError(fmt.Errorf("blob template %s: %w", it.Key, err)) {
 					return

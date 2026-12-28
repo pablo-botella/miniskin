@@ -242,6 +242,7 @@ Nested resource lists inherit `skin-dir`, `mux-include`, `mux-exclude`, `templat
 - `url` / `alt-url-abs` — URL routing attributes
 - `escape` — override default escape type for this item (`html`, `js`, `url`, `sql`, etc.)
 - `template-function-map` — Go expression returning `template.FuncMap`; injected via `.Funcs(expr)` before `.Parse()` for `parse` items (cascades from `<bucket>` → `<resource-list>` → `<item>`)
+- `mime` — the `Content-Type` the item is served with. Optional: without it the type comes from the extension of `file` (`.html` `.htm` `.css` `.js` `.mjs` `.json` `.map` `.webmanifest` `.xml` `.txt` `.md` `.csv`, `.ico` `.png` `.jpg` `.jpeg` `.svg` `.gif` `.webp` `.avif` `.bmp`, `.ttf` `.woff` `.woff2` `.otf` `.eot`, `.mp3` `.wav` `.ogg` `.mp4` `.webm`, `.pdf` `.wasm` `.zip`; anything else is `application/octet-stream`). Declare it where the file has no extension or its extension gives the wrong type. It applies to embedded items and to items packed into a blob alike
 
 ### `type="block"` items (process, no output)
 
@@ -361,6 +362,21 @@ Sharp edges:
   `key` that does not start with `urlbase` is a `packBlobs` error.
 - For `assets`/`templates`, entries are found by `key` — an item without `key` is
   skipped by those branches.
+- A blob entry is served, and exposed as an asset, with the same `Content-Type`
+  an embedded item gets: its `mime` when declared, else by the extension of its
+  `file` — never by the `key` it is routed under. The generated code reads the
+  entry's mime, so the application needs `mskblob` v0.5.7 or newer.
+- `mux` serves the blob's `static` entries only. A `response` or routed
+  `html-template` item in a blob is packed but not registered anywhere, and
+  `alt-url-abs` is not applied to blob entries: keep those embedded.
+- A blob stores five type flags — `static`, `html-template`, `parse`,
+  `response`, `nomux`. Any other flag in `type` is not carried into the blob.
+- `assets` takes every keyed entry, `nomux` or not, and reads it whole into
+  memory; an `html-template` entry gets `Tpl: "html"`. Entries flagged with one
+  of mskblob's own flags (a nested blob, a server configuration, a patch) are
+  left out.
+- `templates` parses an entry with the `template-function-map` its item
+  resolved to, the same as an embedded `parse` item.
 
 ### Manual init (`miniskin::muxblob`)
 

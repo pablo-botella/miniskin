@@ -134,6 +134,7 @@ type xmlItem struct {
 	Key                 string `xml:"key,attr,omitempty"`
 	Escape              string `xml:"escape,attr,omitempty"`
 	TemplateFunctionMap string `xml:"template-function-map,attr,omitempty"`
+	Mime                string `xml:"mime,attr,omitempty"`
 }
 
 // --- Parsed types
@@ -190,6 +191,7 @@ type Item struct {
 	XMLSrc       string // absolute path of the .miniskin.xml that declared this item
 	XMLLine   int    // line number in XMLSrc where this item is declared
 	TemplateFunctionMap string // cascaded expression for template.FuncMap
+	Mime        string // mime: the Content-Type declared for this item; empty = by the file's extension
 	urlBase     string
 	skinDir     string
 	dir         string
@@ -414,6 +416,7 @@ func parseResourceList(xrl *xmlResourceList, dir string, xmlFile string, xmlData
 			XMLSrc:              xmlFile,
 			XMLLine:             findItemLine(xmlData, xi.File),
 			TemplateFunctionMap: cascadeMux(rlTemplateFunctionMap, xi.TemplateFunctionMap),
+			Mime:                xi.Mime,
 			urlBase:             xrl.URLBase,
 			skinDir:             skinDir,
 			dir:                 dir,
