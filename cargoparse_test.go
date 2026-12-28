@@ -124,6 +124,9 @@ func TestCargoParseRawFidelity(t *testing.T) {
 		<resource-list src="login" urlbase="/login">
 			<item file="signin.html" src="signin_src.html"></item>
 		</resource-list>
+		<resource-list src="home" urlbase="/home" type="inline" goname="portada.go">
+			<item type="static" file="logo.png" goname="images.go" inline="bytes"></item>
+		</resource-list>
 	</resource-list>
 	<mockup-list save-mode="append">
 		<var name="policybanner" value="1"></var>

@@ -5,8 +5,10 @@ package {{.Bucket.ModuleName}}
 import (
 	"html/template"
 	"strings"
+{{- if usesEmbed}}
 
 	"{{embedImport}}"
+{{- end}}
 )
 
 // Asset holds embedded file content and metadata.
@@ -19,7 +21,7 @@ type Asset struct {
 
 var allAssets = []Asset{
 {{- range .Items}}
-	{Key: "{{.RouteURL}}", Data: {{embedPkg}}.{{embedVar .}}, Mime: "{{mimeType .}}", Type: "{{.Type}}"},
+	{Key: "{{.RouteURL}}", Data: {{dataRef .}}, Mime: "{{mimeType .}}", Type: "{{.Type}}"},
 {{- end}}
 }
 
@@ -30,9 +32,9 @@ func init() {
 {{- range .Items}}
 {{- if hasFlag . "parse"}}
 {{- if .TemplateFunctionMap}}
-	parsedTemplates["{{.RouteURL}}"] = template.Must(template.New("{{.RouteURL}}").Funcs({{.TemplateFunctionMap}}).Parse(string({{embedPkg}}.{{embedVar .}})))
+	parsedTemplates["{{.RouteURL}}"] = template.Must(template.New("{{.RouteURL}}").Funcs({{.TemplateFunctionMap}}).Parse(string({{dataRef .}})))
 {{- else}}
-	parsedTemplates["{{.RouteURL}}"] = template.Must(template.New("{{.RouteURL}}").Parse(string({{embedPkg}}.{{embedVar .}})))
+	parsedTemplates["{{.RouteURL}}"] = template.Must(template.New("{{.RouteURL}}").Parse(string({{dataRef .}})))
 {{- end}}
 {{- end}}
 {{- end}}
@@ -95,3 +97,4 @@ func hasFlag(typeStr, flag string) bool {
 	}
 	return false
 }
+{{inlineVars}}

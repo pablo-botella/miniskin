@@ -469,6 +469,8 @@ type cxResourceList struct {
 
 	Src                 string // src
 	URLBase             string // urlbase
+	Type                string // type
+	GoName              string // goname
 	SkinDir             string // skin-dir
 	BlobName            string // blob-name
 	PreserveBlobID      string // preserve-blob-if-id
@@ -523,6 +525,10 @@ func (rl *cxResourceList) OnXmlAttribute(d *cargoxml.DecoderWithCargo, a *xml.At
 		rl.Src = a.Value
 	case "urlbase":
 		rl.URLBase = a.Value
+	case "type":
+		rl.Type = a.Value
+	case "goname":
+		rl.GoName = a.Value
 	case "skin-dir":
 		rl.SkinDir = a.Value
 	case "blob-name":
@@ -560,6 +566,8 @@ func (rl *cxResourceList) XmlDescribeAttributes(ctx context.Context) []xml.Attr 
 	}
 	add("src", rl.Src)
 	add("urlbase", rl.URLBase)
+	add("type", rl.Type)
+	add("goname", rl.GoName)
 	add("skin-dir", rl.SkinDir)
 	add("blob-name", rl.BlobName)
 	add("preserve-blob-if-id", rl.PreserveBlobID)
@@ -1107,6 +1115,8 @@ type cxItem struct {
 	Escape              string // escape
 	TemplateFunctionMap string // template-function-map
 	Mime                string // mime
+	GoName              string // goname
+	Inline              string // inline
 }
 
 var (
@@ -1141,6 +1151,10 @@ func (it *cxItem) OnXmlAttribute(d *cargoxml.DecoderWithCargo, a *xml.Attr) bool
 		it.TemplateFunctionMap = a.Value
 	case "mime":
 		it.Mime = a.Value
+	case "goname":
+		it.GoName = a.Value
+	case "inline":
+		it.Inline = a.Value
 	default:
 		return false
 	}
@@ -1171,6 +1185,8 @@ func (it *cxItem) XmlDescribeAttributes(ctx context.Context) []xml.Attr {
 	add("escape", it.Escape)
 	add("template-function-map", it.TemplateFunctionMap)
 	add("mime", it.Mime)
+	add("goname", it.GoName)
+	add("inline", it.Inline)
 	return attrs
 }
 
@@ -1432,6 +1448,8 @@ func (rl *cxResourceList) toXml() xmlResourceList {
 	out := xmlResourceList{
 		Src:                 rl.Src,
 		URLBase:             rl.URLBase,
+		Type:                rl.Type,
+		GoName:              rl.GoName,
 		SkinDir:             rl.SkinDir,
 		BlobName:            rl.BlobName,
 		PreserveBlobID:      rl.PreserveBlobID,
@@ -1452,6 +1470,8 @@ func (rl *cxResourceList) toXml() xmlResourceList {
 			Escape:              it.Escape,
 			TemplateFunctionMap: it.TemplateFunctionMap,
 			Mime:                it.Mime,
+			GoName:              it.GoName,
+			Inline:              it.Inline,
 		})
 	}
 	for _, nested := range rl.ResourceLists {

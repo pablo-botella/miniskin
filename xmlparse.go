@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -113,6 +114,8 @@ type xmlBucket struct {
 type xmlResourceList struct {
 	Src                 string             `xml:"src,attr,omitempty"`
 	URLBase             string             `xml:"urlbase,attr,omitempty"`
+	Type                string             `xml:"type,attr,omitempty"`
+	GoName              string             `xml:"goname,attr,omitempty"`
 	SkinDir             string             `xml:"skin-dir,attr,omitempty"`
 	BlobName            string             `xml:"blob-name,attr,omitempty"`
 	PreserveBlobID      string             `xml:"preserve-blob-if-id,attr,omitempty"`
@@ -135,6 +138,8 @@ type xmlItem struct {
 	Escape              string `xml:"escape,attr,omitempty"`
 	TemplateFunctionMap string `xml:"template-function-map,attr,omitempty"`
 	Mime                string `xml:"mime,attr,omitempty"`
+	GoName              string `xml:"goname,attr,omitempty"`
+	Inline              string `xml:"inline,attr,omitempty"`
 }
 
 // --- Parsed types
@@ -188,6 +193,9 @@ type Item struct {
 	BlobName       string // if set, item is packed into this .blob instead of embedded
 	PreserveBlobID string // preserve-blob-if-id: trust the existing blob iff its guid equals this
 	BlobAttach     string // blob-attach: which exe structures to wire the blob into (assets/mux/templates/*)
+	Inline         bool   // type="inline": the bytes are written as a Go literal in the module, not embedded
+	GoName         string // goname: the .go file an inline item is written to, next to the bucket's dst; empty = the dst file itself
+	InlineAs       string // inline: the form an inline item's literal is forced to, "text" or "bytes"; empty = by its type
 	XMLSrc       string // absolute path of the .miniskin.xml that declared this item
 	XMLLine   int    // line number in XMLSrc where this item is declared
 	TemplateFunctionMap string // cascaded expression for template.FuncMap
@@ -373,7 +381,7 @@ func parseGlobals(vars []xmlVar) map[string]string {
 	return m
 }
 
-func parseResourceList(xrl *xmlResourceList, dir string, xmlFile string, xmlData []byte, defaultSkinDir string, parentMuxInclude, parentMuxExclude string, parentEscapeRules []xmlEscape, parentTemplateFunctionMap, parentBlobName, parentPreserveBlob, parentBlobAttach string) []Item {
+func parseResourceList(xrl *xmlResourceList, dir string, xmlFile string, xmlData []byte, defaultSkinDir string, parentMuxInclude, parentMuxExclude string, parentEscapeRules []xmlEscape, parentTemplateFunctionMap string, parent storage, warn warnFunc) ([]Item, error) {
 	// Resolve dir: if this resource-list has a src, adjust dir
 	if xrl.Src != "" {
 		dir = filepath.Join(dir, xrl.Src)
@@ -388,9 +396,10 @@ func parseResourceList(xrl *xmlResourceList, dir string, xmlFile string, xmlData
 	rlExclude := cascadeMux(parentMuxExclude, xrl.MuxExclude)
 	rlEscapes := cascadeEscapeRules(parentEscapeRules, xrl.Escapes)
 	rlTemplateFunctionMap := cascadeMux(parentTemplateFunctionMap, xrl.TemplateFunctionMap)
-	rlBlobName := cascadeMux(parentBlobName, xrl.BlobName)
-	rlPreserveBlobID := cascadeMux(parentPreserveBlob, xrl.PreserveBlobID)
-	rlBlobAttach := cascadeMux(parentBlobAttach, xrl.BlobAttach)
+	st, err := resolveStorage(xrl, parent, xmlFile, warn)
+	if err != nil {
+		return nil, err
+	}
 
 	var items []Item
 	for _, xi := range xrl.Items {
@@ -403,16 +412,13 @@ func parseResourceList(xrl *xmlResourceList, dir string, xmlFile string, xmlData
 				itemType += ",nomux"
 			}
 		}
-		items = append(items, Item{
+		it := Item{
 			Type:                itemType,
 			File:                xi.File,
 			Src:                 xi.Src,
 			URL:                 xi.URL,
 			AltURL:              xi.AltURL,
 			Key:                 xi.Key,
-			BlobName:            rlBlobName,
-			PreserveBlobID:      rlPreserveBlobID,
-			BlobAttach:          rlBlobAttach,
 			XMLSrc:              xmlFile,
 			XMLLine:             findItemLine(xmlData, xi.File),
 			TemplateFunctionMap: cascadeMux(rlTemplateFunctionMap, xi.TemplateFunctionMap),
@@ -422,16 +428,23 @@ func parseResourceList(xrl *xmlResourceList, dir string, xmlFile string, xmlData
 			dir:                 dir,
 			escapeRules:         rlEscapes,
 			escape:              xi.Escape,
-		})
+		}
+		if err := st.apply(&it, &xi, xmlFile, warn); err != nil {
+			return nil, err
+		}
+		items = append(items, it)
 	}
 
 	// Recurse into nested resource-lists
 	for i := range xrl.ResourceLists {
-		childItems := parseResourceList(&xrl.ResourceLists[i], dir, xmlFile, xmlData, skinDir, rlInclude, rlExclude, rlEscapes, rlTemplateFunctionMap, rlBlobName, rlPreserveBlobID, rlBlobAttach)
+		childItems, err := parseResourceList(&xrl.ResourceLists[i], dir, xmlFile, xmlData, skinDir, rlInclude, rlExclude, rlEscapes, rlTemplateFunctionMap, st, warn)
+		if err != nil {
+			return nil, err
+		}
 		items = append(items, childItems...)
 	}
 
-	return items
+	return items, nil
 }
 
 // walkBucket walks a bucket's source directory, finds all *.miniskin.xml files,
@@ -506,10 +519,20 @@ func (ms *Miniskin) collectItems(bucket Bucket) ([]Item, error) {
 			xmlData, _ = os.ReadFile(xmlFile)
 		}
 		for i := range parsed.ResourceLists {
-			items := parseResourceList(&parsed.ResourceLists[i], dir, xmlFile, xmlData, bucket.skinDir, bucket.muxInclude, bucket.muxExclude, bucket.escapeRules, bucket.TemplateFunctionMap, "", "", "")
+			items, err := parseResourceList(&parsed.ResourceLists[i], dir, xmlFile, xmlData, bucket.skinDir, bucket.muxInclude, bucket.muxExclude, bucket.escapeRules, bucket.TemplateFunctionMap, storage{kind: storeEmbed}, ms.warnf)
+			if err != nil {
+				return err
+			}
 			result = append(result, items...)
 		}
 		return nil
 	})
+	// goname naming the bucket's own file is the default said out loud.
+	dstName := path.Base(filepath.ToSlash(bucket.Dst))
+	for i := range result {
+		if strings.EqualFold(result[i].GoName, dstName) {
+			result[i].GoName = ""
+		}
+	}
 	return result, err
 }

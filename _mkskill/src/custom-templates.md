@@ -26,7 +26,15 @@ Available functions: `embedPath`, `embedVar`. Data: full `Result` struct.
 
 ### Bucket template
 
-Available functions: `embedVar`, `mimeType`, `hasFlag`, `embedPkg`, `embedImport`. Data: `BucketList`, `Bucket`, `Items`.
+Available functions: `embedVar`, `mimeType`, `hasFlag`, `embedPkg`, `embedImport`, `dataRef`, `usesEmbed`, `inlineVars`. Data: `BucketList`, `Bucket`, `Items`.
+
+To support [inline items](#inline-items) a bucket template has to:
+
+- take an item's bytes from `{{dataRef .}}` — `content.FVar` for an embedded item, the module's own `FVar` for an inline one — rather than from `{{embedPkg}}.{{embedVar .}}`;
+- import `{{embedImport}}` only `{{if usesEmbed}}`: a bucket with nothing embedded must not import the content package;
+- end with `{{inlineVars}}`, which declares the inline items that have no `goname`.
+
+Each item also carries `.Inline` and `.GoName`. The embed template never sees inline items.
 
 If a custom embed template is used, custom bucket templates must also be provided (since variable names may differ).
 

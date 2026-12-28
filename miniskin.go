@@ -96,6 +96,7 @@ type Miniskin struct {
 	importMark           int              // position in buffer after imported content
 	consumeUntilNewline  bool             // eat chars until \n (line mode)
 	generatedFiles  []GeneratedFile
+	warnings        []string        // warnings raised in the current run
 	touchedFiles    map[string]bool // files written in current Run()
 	skipVars        bool            // mockup mode: don't resolve variables
 	skipNegatives   bool            // skip negative template generation
@@ -153,6 +154,7 @@ type Result struct {
 	BucketList     BucketList
 	Buckets        []BucketResult
 	GeneratedFiles []GeneratedFile
+	Warnings       []string // what looked wrong but did not stop the build (also written to the log)
 }
 
 // --- Init
@@ -207,6 +209,7 @@ func (ms *Miniskin) init() (*xmlMiniskin, BucketList, error) {
 	}
 
 	bl := parseBucketList(root.BucketList, skinDir, rootMuxInclude, root.MuxExclude, root.Escapes)
+	ms.warnings = nil
 	ms.generatedFiles = nil
 	ms.touchedFiles = make(map[string]bool)
 
@@ -323,6 +326,7 @@ func (ms *Miniskin) BuildEmbed() (*Result, error) {
 	}
 
 	result.GeneratedFiles = ms.generatedFiles
+	result.Warnings = ms.warnings
 
 	return result, nil
 }
@@ -450,6 +454,7 @@ func (ms *Miniskin) Run() (*Result, error) {
 	}
 
 	result.GeneratedFiles = ms.generatedFiles
+	result.Warnings = ms.warnings
 
 	return result, nil
 }
@@ -826,6 +831,14 @@ func (ms *Miniskin) logf(format string, args ...any) {
 	if ms.Output != nil {
 		fmt.Fprintf(ms.Output, format+"\n", args...)
 	}
+}
+
+// warnf reports something that looks wrong but does not stop the build: it
+// goes to the log and is kept for Result.Warnings.
+func (ms *Miniskin) warnf(format string, args ...any) {
+	msg := fmt.Sprintf(format, args...)
+	ms.warnings = append(ms.warnings, msg)
+	ms.logf("WARNING: %s", msg)
 }
 
 func (ms *Miniskin) logVerbose(format string, args ...any) {

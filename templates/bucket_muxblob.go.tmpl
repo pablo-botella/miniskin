@@ -41,8 +41,10 @@ import (
 	"strconv"
 	"strings"
 {{- end}}
-
+{{- if or usesEmbed $hasBlobs}}{{"\n"}}{{end}}
+{{- if usesEmbed}}
 	"{{embedImport}}"
+{{- end}}
 {{- if $hasBlobs}}
 	"github.com/pablo-botella/mskblob"
 {{- end}}
@@ -61,12 +63,12 @@ type OnError func(err error) bool
 func RegisterEmbededRoutes(mux *http.ServeMux, tmplHandlers map[string]http.HandlerFunc) {
 {{- range .Items}}
 {{- if and (hasFlag . "static") (not (hasFlag . "nomux"))}}
-	serveStatic(mux, "{{.RouteURL}}", {{embedPkg}}.{{embedVar .}}, "{{mimeType .}}")
+	serveStatic(mux, "{{.RouteURL}}", {{dataRef .}}, "{{mimeType .}}")
 {{- end}}
 {{- end}}
 {{- range .Items}}
 {{- if and (hasFlag . "response") (not (hasFlag . "nomux"))}}
-	serveResponse(mux, "{{.RouteURL}}", {{embedPkg}}.{{embedVar .}})
+	serveResponse(mux, "{{.RouteURL}}", {{dataRef .}})
 {{- end}}
 {{- end}}
 {{- range .Items}}
@@ -89,9 +91,9 @@ func RegisterEmbededRoutes(mux *http.ServeMux, tmplHandlers map[string]http.Hand
 var Templates = map[string][]byte{
 {{- range .Items}}
 {{- if and (hasFlag . "html-template") (not (hasFlag . "nomux"))}}
-	"{{.RouteURL}}": {{embedPkg}}.{{embedVar .}},
+	"{{.RouteURL}}": {{dataRef .}},
 {{- if .AltURL}}
-	"{{.AltURL}}": {{embedPkg}}.{{embedVar .}},
+	"{{.AltURL}}": {{dataRef .}},
 {{- end}}
 {{- end}}
 {{- end}}
@@ -112,11 +114,11 @@ var assets = map[string]Asset{
 {{- range .Items}}
 {{- if hasFlag . "nomux"}}
 {{- if hasFlag . "html-template"}}
-	"{{.RouteURL}}": {Data: {{embedPkg}}.{{embedVar .}}, Mime: "{{mimeType .}}", Tpl: "html"},
+	"{{.RouteURL}}": {Data: {{dataRef .}}, Mime: "{{mimeType .}}", Tpl: "html"},
 {{- else if hasFlag . "txt-template"}}
-	"{{.RouteURL}}": {Data: {{embedPkg}}.{{embedVar .}}, Mime: "{{mimeType .}}", Tpl: "txt"},
+	"{{.RouteURL}}": {Data: {{dataRef .}}, Mime: "{{mimeType .}}", Tpl: "txt"},
 {{- else}}
-	"{{.RouteURL}}": {Data: {{embedPkg}}.{{embedVar .}}, Mime: "{{mimeType .}}"},
+	"{{.RouteURL}}": {Data: {{dataRef .}}, Mime: "{{mimeType .}}"},
 {{- end}}
 {{- end}}
 {{- end}}
@@ -147,7 +149,7 @@ var parsedTemplates = map[string]*template.Template{}
 func InitBucket(onError OnError) {
 {{- range .Items}}
 {{- if hasFlag . "parse"}}
-	if t, err := template.New("{{.RouteURL}}"){{if .TemplateFunctionMap}}.Funcs({{.TemplateFunctionMap}}){{end}}.Parse(string({{embedPkg}}.{{embedVar .}})); err != nil {
+	if t, err := template.New("{{.RouteURL}}"){{if .TemplateFunctionMap}}.Funcs({{.TemplateFunctionMap}}){{end}}.Parse(string({{dataRef .}})); err != nil {
 		if onError != nil && !onError(fmt.Errorf("template {{.RouteURL}}: %w", err)) {
 			return
 		}
@@ -368,3 +370,4 @@ const (
 )
 {{- end}}
 {{- end}}
+{{inlineVars}}

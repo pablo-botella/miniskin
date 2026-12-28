@@ -243,6 +243,8 @@ Nested resource lists inherit `skin-dir`, `mux-include`, `mux-exclude`, `templat
 - `escape` — override default escape type for this item (`html`, `js`, `url`, `sql`, etc.)
 - `template-function-map` — Go expression returning `template.FuncMap`; injected via `.Funcs(expr)` before `.Parse()` for `parse` items (cascades from `<bucket>` → `<resource-list>` → `<item>`)
 - `mime` — the `Content-Type` the item is served with. Optional: without it the type comes from the extension of `file` (`.html` `.htm` `.css` `.js` `.mjs` `.json` `.map` `.webmanifest` `.xml` `.txt` `.md` `.csv`, `.ico` `.png` `.jpg` `.jpeg` `.svg` `.gif` `.webp` `.avif` `.bmp`, `.ttf` `.woff` `.woff2` `.otf` `.eot`, `.mp3` `.wav` `.ogg` `.mp4` `.webm`, `.pdf` `.wasm` `.zip`; anything else is `application/octet-stream`). Declare it where the file has no extension or its extension gives the wrong type. It applies to embedded items and to items packed into a blob alike
+- `goname` — for an item in a `type="inline"` resource-list: the `.go` file its bytes are written to, next to the bucket's `dst`. See [Inline items](#inline-items-typeinline)
+- `inline` — for an item in a `type="inline"` resource-list: `text` or `bytes`, forces the form its literal is written in; without it the form follows the item's type
 
 ### `type="block"` items (process, no output)
 
@@ -406,6 +408,74 @@ app.RegisterMskBlob(mux, b, func(err error) bool { log.Print(err); return true }
   modes). An unknown guid goes to `onError` (`"unregistered blob id …"`).
 - `OnError` returns `true` to continue, `false` to stop; `nil` = skip silently.
 - The `mux` parameter is present only when some blob's attach includes `mux`.
+
+## Inline items (`type="inline"`)
+
+`type` on a `<resource-list>` says where its items are stored. It cascades to
+nested resource-lists, and a nested list overrides it with its own.
+
+| `type` | Where the bytes go |
+|---|---|
+| `embed` | a `//go:embed` variable in the content package — the default |
+| `blob` | an external `.blob` file. It never needs writing: a `blob-name` on the list already means it |
+| `inline` | a Go literal in the module's own `.go` files — no `//go:embed`, no file read when compiling |
+
+Use `inline` for a module that has to carry its content as plain Go source.
+Its `.go` files do not use the content package for those items, need no file
+next to them, and need not sit above the sources. A bucket whose items are all
+inline does not import the content package at all: the folder of its `dst` can
+be copied or imported on its own, and whoever gets it does not run miniskin.
+
+```xml
+<resource-list urlbase="/home" type="inline">
+  <item type="static" file="home.css" />
+  <item type="html-template,parse" file="page.html" key="/home/page" goname="portada.go" />
+  <resource-list src="img" urlbase="/home/img" goname="images.go">
+    <item type="static" file="logo.png" />
+  </resource-list>
+</resource-list>
+```
+
+- **Which bytes:** those of the item's final `file`, after skin, minify and eol
+  — exactly what would have been embedded.
+- **Cost:** every literal is a `[]byte` the compiler lays out as static data,
+  like a `//go:embed` variable: the same bytes in the binary and nothing to
+  decode at start-up. Only the source grows, so keep `inline` for templates,
+  stylesheets and small images; large asset sets belong in `embed` or a blob.
+- **Form:** follows the item's type — the `Content-Type` it is served with:
+  its `mime` when declared, else the extension of its `file`.
+  - A text type (`text/*`, JavaScript, JSON, XML, SVG, a manifest, any
+    `+json` or `+xml`) is written as text: between backticks, as it reads (a
+    backtick in the text is spliced in as a quoted string), or as one quoted
+    string per line when a raw string cannot hold it exactly — a carriage
+    return, a byte order mark, another control character, bytes that are not
+    UTF-8 (escaped as `\xNN`).
+  - A binary type (images other than SVG, fonts, audio, video, PDF, wasm, zip)
+    is always written as `[]byte{0x89, 0x50, …}`.
+  - A type that says nothing (`application/octet-stream`, an unknown
+    extension) is decided by the bytes: UTF-8 text as text, the rest in hex.
+- **`inline="text"` / `inline="bytes"`** on an `<item>` forces the form,
+  whatever its type says. The bytes are exact either way.
+- **`goname="portada.go"`:** sends the literal to that file, written next to
+  the bucket's `dst` and in its package. Without it the literal goes at the end
+  of the `dst` file. It sits on an `<item>`, or on a `<resource-list>` as the
+  default for its items and nested lists; items sharing a name share the file.
+  It is a bare `.go` file name, never a path. A file left behind by a `goname`
+  no longer in use is not removed: delete it by hand.
+- **Variable:** the name it would have in the content package (`FHomePageHtml`),
+  exported, in the module's package.
+- **Presets:** all three support it. A custom bucket template has to use the
+  template functions `dataRef`, `usesEmbed` and `inlineVars` in place of
+  `{{embedPkg}}.{{embedVar .}}`.
+- **Contradictions:** a `type` that contradicts the attributes next to it is a
+  **warning**, and the type stands. `type="inline"` or `type="embed"` with
+  `blob-` attributes ignores them; `type="blob"` with no `blob-name` embeds;
+  `goname` or `inline` outside an inline list is ignored. Warnings go to the log as
+  `WARNING: …` and to `Result.Warnings`. An unknown `type` or `inline`, or a
+  `goname` that is not a `.go` file name, is a build error.
+  A nested list with `blob-` attributes and no `type` of its own, inside an
+  inline list, is also a build error: write `type="blob"` on it to pack it
+  into a blob.
 
 ## Built-in templates (presets)
 

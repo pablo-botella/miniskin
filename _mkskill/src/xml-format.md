@@ -107,8 +107,73 @@ Each item in a resource list describes a content file:
 - `escape` — override default escape type for this item (`html`, `js`, `url`, `sql`, etc.)
 - `template-function-map` — Go expression returning `template.FuncMap` for this item (overrides parent)
 - `mime` — the `Content-Type` the item is served with. Optional: without it the type comes from the extension of `file` (`.html` `.htm` `.css` `.js` `.mjs` `.json` `.map` `.webmanifest` `.xml` `.txt` `.md` `.csv`, `.ico` `.png` `.jpg` `.jpeg` `.svg` `.gif` `.webp` `.avif` `.bmp`, `.ttf` `.woff` `.woff2` `.otf` `.eot`, `.mp3` `.wav` `.ogg` `.mp4` `.webm`, `.pdf` `.wasm` `.zip`; anything else is `application/octet-stream`). Declare it where the file has no extension or its extension gives the wrong type. It applies to embedded items and to items packed into a blob alike
+- `goname` — for an item in a `type="inline"` resource-list: the `.go` file its bytes are written to, next to the bucket's `dst`. See [Inline items](#inline-items)
+- `inline` — for an item in a `type="inline"` resource-list: `text` or `bytes`, forces the form its literal is written in; without it the form follows the item's type
 
 If `src` is absent, `file` is embedded as-is (no processing).
+
+### Inline items
+
+By default an item is embedded: the embed file holds a `//go:embed` variable for
+it, and the bucket's module reads that variable from the content package. A
+`<resource-list>` with `type="inline"` writes its items into the module's own
+`.go` files instead, as Go literals:
+
+```xml
+<resource-list urlbase="/home" type="inline">
+  <item type="static" file="home.css" />
+  <item type="html-template,parse" file="page.html" key="/home/page" goname="portada.go" />
+  <resource-list src="img" urlbase="/home/img" goname="images.go">
+    <item type="static" file="logo.png" />
+  </resource-list>
+</resource-list>
+```
+
+```go
+// FHomeHomeCss holds home/home.css.
+var FHomeHomeCss = []byte(`body {
+	color: #222;
+}
+`)
+```
+
+Such a module carries its content as plain Go source. Its files need nothing
+next to them and need not sit above the sources, and a bucket whose items are
+all inline does not import the content package at all — the folder of its `dst`
+can be copied or imported on its own, with no miniskin run on the other side.
+
+`type` takes three values and cascades to nested resource-lists:
+
+| `type` | Where the bytes go |
+|---|---|
+| `embed` | a `//go:embed` variable in the content package — the default |
+| `blob` | an external `.blob` file. It never needs writing: a `blob-name` on the list already means it |
+| `inline` | a Go literal in the module's own `.go` files |
+
+- The bytes are those of the item's final `file`, after skin, minify and eol.
+- Once compiled there is no difference with an embedded item: every literal is a
+  `[]byte` laid out as static data, with nothing to decode at start-up. Only
+  the source grows, so `inline` suits templates, stylesheets and small images.
+- The form follows the item's type — the `Content-Type` it is served with: its
+  `mime` when declared, else the extension of its `file`. A text type (`text/*`,
+  JavaScript, JSON, XML, SVG) goes between backticks, as it reads, or as one
+  quoted string per line when a raw string cannot hold it exactly (a carriage
+  return, a byte order mark, another control character, bytes that are not
+  UTF-8). A binary type (images, fonts, audio, video, PDF) goes as
+  `[]byte{0x89, 0x50, …}`. An unknown extension is decided by the bytes.
+- `inline="text"` or `inline="bytes"` on an `<item>` forces the form, whatever
+  its type says.
+- `goname` names the `.go` file the literal goes to, next to the bucket's `dst`
+  and in its package; without it the literal goes at the end of the `dst` file.
+  It sits on an `<item>`, or on a `<resource-list>` as the default for its items
+  and nested lists. A file left behind by a `goname` no longer in use is not
+  removed.
+- A `type` that contradicts the attributes next to it — `inline` or `embed`
+  with `blob-` attributes, `blob` with no `blob-name`, a `goname` or an `inline`
+  outside an inline list — is reported as a `WARNING:` and the type stands. An unknown
+  `type` is an error, and so is a nested list with `blob-` attributes and no
+  `type` of its own inside an inline list: write `type="blob"` on it to pack
+  it into a blob.
 
 ### Mux include/exclude
 
